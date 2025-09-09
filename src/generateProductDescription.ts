@@ -1,16 +1,16 @@
 import OpenAI from "openai";
 
-const ROLE_CONTENT = `Please write short, attractive, friendly sentences to post on Rakuten ROOM so that people will want to buy your products.
-- Please do not use "[ and ]" because they are garbled.
-- Please use pictograms.
-- Please add a relevant hashtag at the end of the sentence.
-- Please keep it within 350 characters.
-- Answer in the language asked.`;
-// const ROLE_CONTENT = `楽天ROOMに投稿する文章を商品を購入したくなるように魅力的にフレンドリーに短く書いてください。
-// - 【と】は文字化けするので絶対に使わないでください。
-// - 絵文字を使ってください。
-// - 文章の最後に関連するハッシュタグをつけてください
-// - 350文字以内でお願いします。`;
+// const ROLE_CONTENT = `Please write short, attractive, friendly sentences to post on Rakuten ROOM so that people will want to buy your products.
+// - Please do not use "[ and ]" because they are garbled.
+// - Please use pictograms.
+// - Please add a relevant hashtag at the end of the sentence.
+// - Please keep it within 350 characters.
+// - Answer in the language asked.`;
+const ROLE_CONTENT = `楽天ROOMに投稿する文章を商品を購入したくなるように魅力的にフレンドリーに短く書いてください。
+- 【と】は文字化けするので絶対に使わないでください。
+- 絵文字を使ってください。
+- 文章の最後に関連するハッシュタグをつけてください
+- 350文字以内でお願いします。`;
 
 const ASSISTANT_CONTENT = `
 🦄✨ ユニコーンが誘う魔法のユートピアへようこそ ✨🦄
@@ -27,7 +27,10 @@ export async function generateProductDescription(
   catchcopy: string,
   itemName: string
 ) {
-  const openai = new OpenAI({ apiKey: process.env.CHATGPT_API_KEY });
+  const openai = new OpenAI({ 
+    baseURL: "http://127.0.0.1:1234/v1",
+    apiKey: "lm-studio" // LM Studioではダミーキーで動作
+  });
 
   try {
     const prompt = `以下の商品をあなたは購入しました。他の人が購入したくなるような魅力的でフレンドリーな文章を書いてください。
@@ -51,7 +54,7 @@ export async function generateProductDescription(
         },
         { role: "user", content: prompt },
       ],
-      model: "gpt-4o-mini",
+      model: "openai/gpt-oss-20b",
     });
 
     return completion?.choices[0]?.message?.content?.trim();

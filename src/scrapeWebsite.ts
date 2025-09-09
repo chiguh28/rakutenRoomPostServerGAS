@@ -12,18 +12,27 @@ const scrapeWebsite = async (
   const userId = process.env.USER_ID || "";
   const password = process.env.USER_PASSWORD || "";
 
-  const browser = await puppeteer.launch({ headless: "new" });
+  const browser = await puppeteer.launch({ headless: true });
   const page = await browser.newPage();
   const userAgent = getUserAgent();
   await page.setUserAgent(userAgent);
   await page.goto(url);
 
-  // ログイン処理
-  await page.waitForSelector("#loginInner_u", { visible: true });
-  await page.type("#loginInner_u", userId);
-  await page.waitForSelector("#loginInner_p", { visible: true });
-  await page.type("#loginInner_p", password);
-  await page.click('input[value="ログイン"]');
+  // ログイン処理 - Step 1: ユーザーID入力
+  await page.waitForSelector("#user_id", { visible: true });
+  await page.type("#user_id", userId);
+  
+  // 次へボタンをクリック
+  await page.waitForSelector("#cta001", { visible: true });
+  await page.click("#cta001");
+  
+  // Step 2: パスワード入力
+  await page.waitForSelector("#password_current", { visible: true });
+  await page.type("#password_current", password);
+  
+  // 次へボタンをクリック
+  await page.waitForSelector("#cta011", { visible: true });
+  await page.click("#cta011");
 
   // ログイン後のページ遷移を待つ
   await page.waitForSelector("#collect-content", {

@@ -3,3 +3,5 @@
 .env
 memo.txt
 .idea
+/docs
+/.claude
