@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { configManager } from './config';
 
 // const ROLE_CONTENT = `Please write short, attractive, friendly sentences to post on Rakuten ROOM so that people will want to buy your products.
 // - Please do not use "[ and ]" because they are garbled.
@@ -27,8 +28,9 @@ export async function generateProductDescription(
   catchcopy: string,
   itemName: string
 ) {
+  const config = configManager.getConfig();
   const openai = new OpenAI({ 
-    baseURL: "http://127.0.0.1:1234/v1",
+    baseURL: `${config.lmStudio.url}/v1`,
     apiKey: "lm-studio" // LM Studioではダミーキーで動作
   });
 
@@ -54,7 +56,7 @@ export async function generateProductDescription(
         },
         { role: "user", content: prompt },
       ],
-      model: "openai/gpt-oss-20b",
+      model: config.lmStudio.model,
     });
 
     return completion?.choices[0]?.message?.content?.trim();

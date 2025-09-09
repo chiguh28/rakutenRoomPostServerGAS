@@ -135,6 +135,3 @@ npm start keyword クリスマス
 - TypeScriptエラー修正：型安全性の向上
 - headless/非headlessモード対応：デバッグ用表示切替
 
-## 作者
-
-[tetsuya ohira](https://github.com/tetsuyaohira)

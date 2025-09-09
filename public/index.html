@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>楽天ROOM 自動投稿ツール</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        
+        .header h1 {
+            color: #2c5aa0;
+            text-align: center;
+        }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .card {
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .card h2 {
+            margin-bottom: 15px;
+            color: #2c5aa0;
+            border-bottom: 2px solid #2c5aa0;
+            padding-bottom: 5px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: #2c5aa0;
+        }
+        
+        .button {
+            background: #2c5aa0;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .button:hover {
+            background: #1e3d73;
+        }
+        
+        .button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .button.danger {
+            background: #dc3545;
+        }
+        
+        .button.danger:hover {
+            background: #c82333;
+        }
+        
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            text-align: center;
+            font-weight: bold;
+        }
+        
+        .status.running {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.stopped {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .log-container {
+            grid-column: 1 / -1;
+            max-height: 400px;
+            overflow-y: auto;
+            background: #1e1e1e;
+            color: #fff;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+        
+        .log-entry {
+            margin-bottom: 5px;
+            word-wrap: break-word;
+        }
+        
+        .log-entry.error {
+            color: #ff6b6b;
+        }
+        
+        .log-entry.info {
+            color: #4ecdc4;
+        }
+        
+        .execution-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        
+        .radio-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .radio-group input[type="radio"] {
+            width: auto;
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>楽天ROOM 自動投稿ツール - Web UI</h1>
+        </div>
+        
+        <div class="grid">
+            <!-- 設定 -->
+            <div class="card">
+                <h2>楽天API設定</h2>
+                <div class="form-group">
+                    <label for="apiKey">API キー</label>
+                    <input type="password" id="apiKey" placeholder="楽天API キー">
+                </div>
+                <div class="form-group">
+                    <label for="userId">ユーザーID</label>
+                    <input type="text" id="userId" placeholder="楽天ROOMユーザーID">
+                </div>
+                <div class="form-group">
+                    <label for="userPassword">パスワード</label>
+                    <input type="password" id="userPassword" placeholder="楽天ROOMパスワード">
+                </div>
+                <button class="button" onclick="saveRakutenConfig()">楽天設定を保存</button>
+            </div>
+            
+            <div class="card">
+                <h2>LM Studio設定</h2>
+                <div class="form-group">
+                    <label for="lmStudioUrl">LM Studio URL</label>
+                    <input type="text" id="lmStudioUrl" placeholder="http://127.0.0.1:1234">
+                </div>
+                <div class="form-group">
+                    <label for="lmStudioModel">モデル</label>
+                    <input type="text" id="lmStudioModel" placeholder="openai/gpt-oss-20b">
+                </div>
+                <button class="button" onclick="saveLmStudioConfig()">LM Studio設定を保存</button>
+            </div>
+            
+            <div class="card">
+                <h2>Puppeteer設定</h2>
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="headlessMode" checked> ヘッドレスモード
+                    </label>
+                    <small style="display: block; margin-top: 5px; color: #666;">チェックを外すとブラウザが表示されます（デバッグ用）</small>
+                </div>
+                <button class="button" onclick="savePuppeteerConfig()">Puppeteer設定を保存</button>
+            </div>
+            
+            <!-- 実行制御 -->
+            <div class="card">
+                <h2>実行制御</h2>
+                <div id="status" class="status stopped">停止中</div>
+                
+                <div class="radio-group">
+                    <label><input type="radio" name="executionType" value="auto" checked> 自動実行</label>
+                    <label><input type="radio" name="executionType" value="genre"> ジャンル指定</label>
+                    <label><input type="radio" name="executionType" value="keyword"> キーワード指定</label>
+                </div>
+                
+                <div id="genreInput" class="form-group hidden">
+                    <label for="genreSelect">ジャンル選択</label>
+                    <select id="genreSelect">
+                        <option value="">ジャンルを選択...</option>
+                    </select>
+                    <label for="genreId">または直接ジャンルIDを入力</label>
+                    <input type="text" id="genreId" placeholder="例: 100283">
+                </div>
+                
+                <div id="keywordInput" class="form-group hidden">
+                    <label for="keyword">キーワード</label>
+                    <input type="text" id="keyword" placeholder="例: クリスマス">
+                </div>
+                
+                <button id="startButton" class="button" onclick="startExecution()">実行開始</button>
+                <button id="stopButton" class="button danger" onclick="stopExecution()" disabled>停止</button>
+            </div>
+            
+            <div class="card">
+                <h2>よく使うジャンル</h2>
+                <button class="button" onclick="setGenre('100283')">キッチン・日用品・雑貨 (100283)</button>
+                <button class="button" onclick="setGenre('101070')">食品 (101070)</button>
+                <button class="button" onclick="setGenre('100371')">レディースファッション (100371)</button>
+                <button class="button" onclick="setGenre('101205')">美容・コスメ・香水 (101205)</button>
+                <button class="button" onclick="setGenre('101240')">ダイエット・健康 (101240)</button>
+                <button class="button" onclick="setGenre('101161')">花・ガーデン・DIY (101161)</button>
+                <button class="button" onclick="setGenre('100026')">本・雑誌・コミック (100026)</button>
+                <button class="button" onclick="setGenre('564500')">水・ソフトドリンク (564500)</button>
+            </div>
+            
+            <!-- ログ表示 -->
+            <div class="card log-container" id="logContainer">
+                <div class="log-entry info">Web UI起動完了 - ログがここに表示されます</div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        let isRunning = false;
+        
+        // 初期化
+        document.addEventListener('DOMContentLoaded', function() {
+            loadConfig();
+            updateStatus();
+            setupEventListeners();
+            loadGenres();
+        });
+        
+        function setupEventListeners() {
+            // ラジオボタンの変更
+            document.querySelectorAll('input[name="executionType"]').forEach(radio => {
+                radio.addEventListener('change', function() {
+                    const genreInput = document.getElementById('genreInput');
+                    const keywordInput = document.getElementById('keywordInput');
+                    
+                    genreInput.classList.add('hidden');
+                    keywordInput.classList.add('hidden');
+                    
+                    if (this.value === 'genre') {
+                        genreInput.classList.remove('hidden');
+                    } else if (this.value === 'keyword') {
+                        keywordInput.classList.remove('hidden');
+                    }
+                });
+            });
+            
+            // ジャンル選択の変更
+            document.getElementById('genreSelect').addEventListener('change', function() {
+                const genreId = document.getElementById('genreId');
+                if (this.value) {
+                    genreId.value = this.value;
+                }
+            });
+        }
+        
+        // Socket.IO イベント
+        socket.on('log', function(data) {
+            const logContainer = document.getElementById('logContainer');
+            const logEntry = document.createElement('div');
+            logEntry.className = `log-entry ${data.type}`;
+            logEntry.textContent = `[${new Date().toLocaleTimeString()}] ${data.message}`;
+            logContainer.appendChild(logEntry);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        });
+        
+        socket.on('process-finished', function(data) {
+            isRunning = false;
+            updateButtonStates();
+            updateStatusDisplay();
+        });
+        
+        // API関数
+        async function loadGenres() {
+            try {
+                const response = await fetch('/api/genres');
+                const genres = await response.json();
+                
+                const genreSelect = document.getElementById('genreSelect');
+                // 既存オプションをクリア（最初のオプション以外）
+                genreSelect.innerHTML = '<option value="">ジャンルを選択...</option>';
+                
+                // ジャンルオプションを追加
+                genres.forEach(genre => {
+                    const option = document.createElement('option');
+                    option.value = genre.id;
+                    option.textContent = `${genre.name} (${genre.id})`;
+                    genreSelect.appendChild(option);
+                });
+                
+                addLog('info', `${genres.length}個のジャンルを読み込みました`);
+            } catch (error) {
+                console.error('ジャンルの読み込みに失敗しました:', error);
+                addLog('error', 'ジャンルの読み込みに失敗しました');
+            }
+        }
+        
+        async function loadConfig() {
+            try {
+                const response = await fetch('/api/config');
+                const config = await response.json();
+                
+                document.getElementById('apiKey').value = config.rakuten.apiKey || '';
+                document.getElementById('userId').value = config.rakuten.userId || '';
+                document.getElementById('userPassword').value = config.rakuten.userPassword || '';
+                document.getElementById('lmStudioUrl').value = config.lmStudio.url || 'http://127.0.0.1:1234';
+                document.getElementById('lmStudioModel').value = config.lmStudio.model || 'openai/gpt-oss-20b';
+                document.getElementById('headlessMode').checked = config.puppeteer?.headless !== false;
+            } catch (error) {
+                console.error('設定の読み込みに失敗しました:', error);
+                addLog('error', '設定の読み込みに失敗しました');
+            }
+        }
+        
+        async function saveRakutenConfig() {
+            const config = {
+                rakuten: {
+                    apiKey: document.getElementById('apiKey').value,
+                    userId: document.getElementById('userId').value,
+                    userPassword: document.getElementById('userPassword').value
+                }
+            };
+            
+            try {
+                const response = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(config)
+                });
+                
+                if (response.ok) {
+                    addLog('info', '楽天設定を保存しました');
+                } else {
+                    addLog('error', '楽天設定の保存に失敗しました');
+                }
+            } catch (error) {
+                addLog('error', '楽天設定の保存中にエラーが発生しました');
+            }
+        }
+        
+        async function saveLmStudioConfig() {
+            const config = {
+                lmStudio: {
+                    url: document.getElementById('lmStudioUrl').value,
+                    model: document.getElementById('lmStudioModel').value
+                }
+            };
+            
+            try {
+                const response = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(config)
+                });
+                
+                if (response.ok) {
+                    addLog('info', 'LM Studio設定を保存しました');
+                } else {
+                    addLog('error', 'LM Studio設定の保存に失敗しました');
+                }
+            } catch (error) {
+                addLog('error', 'LM Studio設定の保存中にエラーが発生しました');
+            }
+        }
+        
+        async function savePuppeteerConfig() {
+            const config = {
+                puppeteer: {
+                    headless: document.getElementById('headlessMode').checked
+                }
+            };
+            
+            try {
+                const response = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(config)
+                });
+                
+                if (response.ok) {
+                    addLog('info', 'Puppeteer設定を保存しました');
+                } else {
+                    addLog('error', 'Puppeteer設定の保存に失敗しました');
+                }
+            } catch (error) {
+                addLog('error', 'Puppeteer設定の保存中にエラーが発生しました');
+            }
+        }
+        
+        async function startExecution() {
+            const executionType = document.querySelector('input[name="executionType"]:checked').value;
+            let requestData = { type: executionType };
+            
+            if (executionType === 'genre') {
+                const genreId = document.getElementById('genreId').value;
+                if (!genreId) {
+                    addLog('error', 'ジャンルIDを入力してください');
+                    return;
+                }
+                requestData.value = genreId;
+            } else if (executionType === 'keyword') {
+                const keyword = document.getElementById('keyword').value;
+                if (!keyword) {
+                    addLog('error', 'キーワードを入力してください');
+                    return;
+                }
+                requestData.value = keyword;
+            }
+            
+            try {
+                const response = await fetch('/api/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestData)
+                });
+                
+                if (response.ok) {
+                    isRunning = true;
+                    updateButtonStates();
+                    updateStatusDisplay();
+                    addLog('info', '実行を開始しました');
+                } else {
+                    const error = await response.json();
+                    addLog('error', `実行開始に失敗しました: ${error.error}`);
+                }
+            } catch (error) {
+                addLog('error', '実行開始中にエラーが発生しました');
+            }
+        }
+        
+        async function stopExecution() {
+            try {
+                const response = await fetch('/api/stop', {
+                    method: 'POST'
+                });
+                
+                if (response.ok) {
+                    isRunning = false;
+                    updateButtonStates();
+                    updateStatusDisplay();
+                    addLog('info', '実行を停止しました');
+                } else {
+                    const error = await response.json();
+                    addLog('error', `実行停止に失敗しました: ${error.error}`);
+                }
+            } catch (error) {
+                addLog('error', '実行停止中にエラーが発生しました');
+            }
+        }
+        
+        async function updateStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const status = await response.json();
+                isRunning = status.running;
+                updateButtonStates();
+                updateStatusDisplay();
+            } catch (error) {
+                console.error('ステータス取得に失敗しました:', error);
+            }
+        }
+        
+        function updateButtonStates() {
+            document.getElementById('startButton').disabled = isRunning;
+            document.getElementById('stopButton').disabled = !isRunning;
+        }
+        
+        function updateStatusDisplay() {
+            const statusElement = document.getElementById('status');
+            if (isRunning) {
+                statusElement.textContent = '実行中';
+                statusElement.className = 'status running';
+            } else {
+                statusElement.textContent = '停止中';
+                statusElement.className = 'status stopped';
+            }
+        }
+        
+        function addLog(type, message) {
+            const logContainer = document.getElementById('logContainer');
+            const logEntry = document.createElement('div');
+            logEntry.className = `log-entry ${type}`;
+            logEntry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logContainer.appendChild(logEntry);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+        
+        function setGenre(genreId) {
+            document.querySelector('input[value="genre"]').checked = true;
+            document.getElementById('genreInput').classList.remove('hidden');
+            document.getElementById('keywordInput').classList.add('hidden');
+            document.getElementById('genreId').value = genreId;
+            
+            // セレクトボックスも同期
+            const genreSelect = document.getElementById('genreSelect');
+            genreSelect.value = genreId;
+        }
+        
+        // 定期的にステータスを更新
+        setInterval(updateStatus, 5000);
+    </script>
+</body>
+</html>

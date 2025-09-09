@@ -1,6 +1,7 @@
 import puppeteer from "puppeteer";
 import os from "os";
 import { generateProductDescription } from "./generateProductDescription";
+import { configManager } from './config';
 
 const scrapeWebsite = async (
   url: string,
@@ -9,10 +10,18 @@ const scrapeWebsite = async (
 ) => {
   console.log("1:" + new Date().toLocaleString());
 
-  const userId = process.env.USER_ID || "";
-  const password = process.env.USER_PASSWORD || "";
+  const config = configManager.getConfig();
+  const userId = config.rakuten.userId;
+  const password = config.rakuten.userPassword;
 
-  const browser = await puppeteer.launch({ headless: true });
+  console.log('Puppeteer config:', config.puppeteer);
+  console.log('Headless setting:', config.puppeteer.headless);
+  const headlessMode = config.puppeteer.headless ? "new" : false;
+  console.log('Using headless mode:', headlessMode);
+
+  const browser = await puppeteer.launch({ 
+    headless: headlessMode 
+  });
   const page = await browser.newPage();
   const userAgent = getUserAgent();
   await page.setUserAgent(userAgent);
