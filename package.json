@@ -1,15 +1,24 @@
 {
   "name": "rakuten-room-auto-post",
   "version": "1.0.0",
-  "description": "",
+  "description": "Rakuten ROOM自動投稿ツール - 楽天APIからの商品データ取得とAI生成による自動投稿",
   "main": "index.ts",
   "scripts": {
     "start": "ts-node index.ts",
     "web": "ts-node web-server.ts",
+    "build": "tsc",
+    "obfuscate": "node obfuscate.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
+  "keywords": [
+    "rakuten",
+    "room",
+    "automation",
+    "ai",
+    "posting"
+  ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "axios": "^1.6.1",
     "cheerio": "^1.0.0-rc.12",
@@ -24,6 +33,7 @@
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
+    "terser": "^5.44.0",
     "ts-node": "^10.9.1",
     "typescript": "^5.3.2"
   }

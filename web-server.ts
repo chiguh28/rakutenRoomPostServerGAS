@@ -124,6 +124,91 @@ app.get('/api/genres', (req, res) => {
   }
 });
 
+// スケジュール設定API
+app.get('/api/schedule', (req, res) => {
+  try {
+    const scheduleFilePath = path.join(__dirname, 'schedule-config.json');
+    
+    if (fs.existsSync(scheduleFilePath)) {
+      const rawData = fs.readFileSync(scheduleFilePath, 'utf-8');
+      const scheduleData = JSON.parse(rawData);
+      res.json(scheduleData);
+    } else {
+      // デフォルト設定を返す
+      const defaultConfig = {
+        enabled: false,
+        schedule: {
+          11: "216131", // バッグ・小物・ブランド雑貨
+          12: "100371", // レディースファッション
+          13: "558885", // 靴
+          14: "216129", // ジュエリー・アクセサリー
+          15: "100533", // キッズ・ベビー・マタニティ
+          16: "551167", // スイーツ・お菓子
+          17: "100804", // インテリア・寝具・収納
+          18: "558944", // キッチン用品・食器・調理器具
+          19: "100939", // 美容・コスメ・香水
+          20: "100433"  // インナー・下着・ナイトウェア
+        }
+      };
+      res.json(defaultConfig);
+    }
+  } catch (error) {
+    console.error('Error loading schedule config:', error);
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    res.status(500).json({ error: `Failed to load schedule config: ${errorMessage}` });
+  }
+});
+
+app.post('/api/schedule', (req, res) => {
+  try {
+    const scheduleConfig = req.body;
+    const scheduleFilePath = path.join(__dirname, 'schedule-config.json');
+    
+    // 設定をファイルに保存
+    fs.writeFileSync(scheduleFilePath, JSON.stringify(scheduleConfig, null, 2), 'utf-8');
+    
+    // getGenreIdsByTime.tsファイルも更新
+    updateGenreIdsByTimeFile(scheduleConfig.schedule);
+    
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error saving schedule config:', error);
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    res.status(500).json({ error: `Failed to save schedule config: ${errorMessage}` });
+  }
+});
+
+// getGenreIdsByTime.tsファイルを更新する関数
+function updateGenreIdsByTimeFile(schedule: any) {
+  try {
+    const filePath = path.join(__dirname, 'src', 'getGenreIdsByTime.ts');
+    
+    // スケジュール設定をTypeScriptファイル用のフォーマットに変換
+    const genresMap: { [key: number]: string[] } = {};
+    for (const [hour, genreId] of Object.entries(schedule)) {
+      genresMap[parseInt(hour)] = [genreId as string];
+    }
+    
+    const fileContent = `type Genres = {
+  [key in number]: string[];
+};
+
+const genres: Genres = ${JSON.stringify(genresMap, null, 2)};
+
+const getGenreIdsByTime = (hour: number): string[] => {
+  return genres[hour] || [];
+};
+
+export default getGenreIdsByTime;
+`;
+    
+    fs.writeFileSync(filePath, fileContent, 'utf-8');
+    console.log('Updated getGenreIdsByTime.ts file');
+  } catch (error) {
+    console.error('Error updating getGenreIdsByTime.ts:', error);
+  }
+}
+
 app.post('/api/start', (req, res) => {
   if (isRunning) {
     return res.status(400).json({ error: 'Already running' });

@@ -175,6 +175,96 @@
         .hidden {
             display: none;
         }
+        
+        /* タブスタイル */
+        .tabs {
+            display: flex;
+            background: #fff;
+            border-radius: 8px 8px 0 0;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 0;
+            overflow-x: auto;
+        }
+        
+        .tab {
+            flex: 1;
+            padding: 15px 20px;
+            background: #f8f9fa;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            color: #666;
+            border-right: 1px solid #ddd;
+            transition: all 0.3s ease;
+            white-space: nowrap;
+        }
+        
+        .tab:last-child {
+            border-right: none;
+        }
+        
+        .tab.active {
+            background: #fff;
+            color: #2c5aa0;
+            border-bottom: 3px solid #2c5aa0;
+        }
+        
+        .tab:hover:not(.active) {
+            background: #e9ecef;
+            color: #495057;
+        }
+        
+        .tab-content {
+            display: none;
+            background: #fff;
+            border-radius: 0 0 8px 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        .schedule-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+        
+        .schedule-table th,
+        .schedule-table td {
+            padding: 12px;
+            text-align: center;
+            border: 1px solid #ddd;
+        }
+        
+        .schedule-table th {
+            background: #f8f9fa;
+            font-weight: bold;
+            color: #495057;
+        }
+        
+        .schedule-table select {
+            width: 100%;
+            max-width: 200px;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        
+        .schedule-table input[type="checkbox"] {
+            width: auto;
+            margin: 0;
+        }
+        
+        .schedule-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
     </style>
 </head>
 <body>
@@ -183,7 +273,15 @@
             <h1>楽天ROOM 自動投稿ツール - Web UI</h1>
         </div>
         
-        <div class="grid">
+        <!-- タブナビゲーション -->
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('main')">メイン</button>
+            <button class="tab" onclick="switchTab('schedule')">スケジュール設定</button>
+        </div>
+        
+        <!-- メインタブ -->
+        <div id="main-tab" class="tab-content active">
+            <div class="grid">
             <!-- 設定 -->
             <div class="card">
                 <h2>楽天API設定</h2>
@@ -271,6 +369,38 @@
             <div class="card log-container" id="logContainer">
                 <div class="log-entry info">Web UI起動完了 - ログがここに表示されます</div>
             </div>
+            </div>
+        </div>
+        
+        <!-- スケジュール設定タブ -->
+        <div id="schedule-tab" class="tab-content">
+            <h2>自動実行スケジュール設定</h2>
+            <p>時間ごとにどのジャンルで投稿を行うかを設定できます。</p>
+            
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="scheduleEnabled" onchange="toggleSchedule()"> スケジュール実行を有効にする
+                </label>
+            </div>
+            
+            <table class="schedule-table">
+                <thead>
+                    <tr>
+                        <th>時間</th>
+                        <th>ジャンル</th>
+                        <th>有効</th>
+                    </tr>
+                </thead>
+                <tbody id="scheduleTableBody">
+                    <!-- JavaScriptで動的に生成 -->
+                </tbody>
+            </table>
+            
+            <div class="schedule-actions">
+                <button class="button" onclick="saveScheduleConfig()">スケジュール設定を保存</button>
+                <button class="button" onclick="resetScheduleConfig()">デフォルトに戻す</button>
+                <button class="button" onclick="loadGenresForSchedule()">ジャンルリストを更新</button>
+            </div>
         </div>
     </div>
     
@@ -278,6 +408,8 @@
     <script>
         const socket = io();
         let isRunning = false;
+        let allGenres = [];
+        let scheduleConfig = {};
         
         // 初期化
         document.addEventListener('DOMContentLoaded', function() {
@@ -285,6 +417,8 @@
             updateStatus();
             setupEventListeners();
             loadGenres();
+            loadScheduleConfig();
+            loadGenresForSchedule();
         });
         
         function setupEventListeners() {
@@ -558,6 +692,213 @@
         
         // 定期的にステータスを更新
         setInterval(updateStatus, 5000);
+        
+        // タブ関連の関数
+        function switchTab(tabName) {
+            // すべてのタブとコンテンツをリセット
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            
+            // 選択したタブをアクティブに
+            event.target.classList.add('active');
+            document.getElementById(tabName + '-tab').classList.add('active');
+        }
+        
+        // スケジュール関連の関数
+        async function loadScheduleConfig() {
+            try {
+                const response = await fetch('/api/schedule');
+                if (response.ok) {
+                    scheduleConfig = await response.json();
+                    const enabledCheckbox = document.getElementById('scheduleEnabled');
+                    if (enabledCheckbox) {
+                        enabledCheckbox.checked = scheduleConfig.enabled || false;
+                    }
+                    updateScheduleTable();
+                } else {
+                    console.warn('Schedule API returned error, using default config');
+                    // デフォルト設定を使用
+                    scheduleConfig = {
+                        enabled: false,
+                        schedule: {
+                            11: "216131", // バッグ・小物・ブランド雑貨
+                            12: "100371", // レディースファッション
+                            13: "558885", // 靴
+                            14: "216129", // ジュエリー・アクセサリー
+                            15: "100533", // キッズ・ベビー・マタニティ
+                            16: "551167", // スイーツ・お菓子
+                            17: "100804", // インテリア・寝具・収納
+                            18: "558944", // キッチン用品・食器・調理器具
+                            19: "100939", // 美容・コスメ・香水
+                            20: "100433"  // インナー・下着・ナイトウェア
+                        }
+                    };
+                    const enabledCheckbox = document.getElementById('scheduleEnabled');
+                    if (enabledCheckbox) {
+                        enabledCheckbox.checked = false;
+                    }
+                    updateScheduleTable();
+                }
+                console.log('Loaded schedule config:', scheduleConfig);
+            } catch (error) {
+                console.error('スケジュール設定の読み込みに失敗しました:', error);
+                addLog('error', `スケジュール設定の読み込みに失敗しました: ${error.message}`);
+                // フォールバック設定
+                scheduleConfig = { enabled: false, schedule: {} };
+            }
+        }
+        
+        async function loadGenresForSchedule() {
+            try {
+                const response = await fetch('/api/genres');
+                allGenres = await response.json();
+                updateScheduleTable();
+            } catch (error) {
+                console.error('ジャンルの読み込みに失敗しました:', error);
+                addLog('error', 'スケジュール用ジャンルの読み込みに失敗しました');
+            }
+        }
+        
+        function updateScheduleTable() {
+            const tableBody = document.getElementById('scheduleTableBody');
+            tableBody.innerHTML = '';
+            
+            for (let hour = 0; hour < 24; hour++) {
+                const row = document.createElement('tr');
+                
+                // 時間セル
+                const timeCell = document.createElement('td');
+                timeCell.textContent = `${hour.toString().padStart(2, '0')}:00`;
+                row.appendChild(timeCell);
+                
+                // ジャンルセレクトセル
+                const genreCell = document.createElement('td');
+                const genreSelect = document.createElement('select');
+                genreSelect.id = `genre-${hour}`;
+                genreSelect.onchange = () => updateScheduleConfig();
+                
+                // 空のオプション
+                const emptyOption = document.createElement('option');
+                emptyOption.value = '';
+                emptyOption.textContent = '設定なし';
+                genreSelect.appendChild(emptyOption);
+                
+                // ジャンルオプション
+                allGenres.forEach(genre => {
+                    const option = document.createElement('option');
+                    option.value = genre.id;
+                    option.textContent = `${genre.name} (${genre.id})`;
+                    genreSelect.appendChild(option);
+                });
+                
+                // 現在の設定値を選択
+                const currentGenre = scheduleConfig.schedule && scheduleConfig.schedule[hour];
+                if (currentGenre) {
+                    genreSelect.value = currentGenre;
+                }
+                
+                genreCell.appendChild(genreSelect);
+                row.appendChild(genreCell);
+                
+                // 有効チェックボックスセル
+                const enableCell = document.createElement('td');
+                const enableCheckbox = document.createElement('input');
+                enableCheckbox.type = 'checkbox';
+                enableCheckbox.id = `enable-${hour}`;
+                enableCheckbox.checked = currentGenre ? true : false;
+                enableCheckbox.onchange = () => updateScheduleConfig();
+                enableCell.appendChild(enableCheckbox);
+                row.appendChild(enableCell);
+                
+                tableBody.appendChild(row);
+            }
+        }
+        
+        function updateScheduleConfig() {
+            try {
+                if (!scheduleConfig.schedule) {
+                    scheduleConfig.schedule = {};
+                }
+                
+                for (let hour = 0; hour < 24; hour++) {
+                    const genreSelect = document.getElementById(`genre-${hour}`);
+                    const enableCheckbox = document.getElementById(`enable-${hour}`);
+                    
+                    if (!genreSelect) {
+                        console.warn(`Genre select not found for hour ${hour}`);
+                        continue;
+                    }
+                    if (!enableCheckbox) {
+                        console.warn(`Enable checkbox not found for hour ${hour}`);
+                        continue;
+                    }
+                    
+                    if (enableCheckbox.checked && genreSelect.value) {
+                        scheduleConfig.schedule[hour] = genreSelect.value;
+                    } else {
+                        delete scheduleConfig.schedule[hour];
+                    }
+                }
+                console.log('Updated schedule config:', scheduleConfig);
+            } catch (error) {
+                console.error('Error in updateScheduleConfig:', error);
+                throw error;
+            }
+        }
+        
+        function toggleSchedule() {
+            const enabledCheckbox = document.getElementById('scheduleEnabled');
+            if (enabledCheckbox) {
+                scheduleConfig.enabled = enabledCheckbox.checked;
+            } else {
+                console.warn('Schedule enabled checkbox not found');
+                scheduleConfig.enabled = false;
+            }
+        }
+        
+        async function saveScheduleConfig() {
+            try {
+                updateScheduleConfig();
+                toggleSchedule();
+                
+                const response = await fetch('/api/schedule', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(scheduleConfig)
+                });
+                
+                if (response.ok) {
+                    addLog('info', 'スケジュール設定を保存しました');
+                } else {
+                    const error = await response.json();
+                    addLog('error', `スケジュール設定の保存に失敗しました: ${error.error}`);
+                }
+            } catch (error) {
+                console.error('Schedule save error:', error);
+                addLog('error', `スケジュール設定の保存中にエラーが発生しました: ${error.message}`);
+            }
+        }
+        
+        function resetScheduleConfig() {
+            scheduleConfig = {
+                enabled: false,
+                schedule: {
+                    11: "216131", // バッグ・小物・ブランド雑貨
+                    12: "100371", // レディースファッション
+                    13: "558885", // 靴
+                    14: "216129", // ジュエリー・アクセサリー
+                    15: "100533", // キッズ・ベビー・マタニティ
+                    16: "551167", // スイーツ・お菓子
+                    17: "100804", // インテリア・寝具・収納
+                    18: "558944", // キッチン用品・食器・調理器具
+                    19: "100939", // 美容・コスメ・香水
+                    20: "100433"  // インナー・下着・ナイトウェア
+                }
+            };
+            document.getElementById('scheduleEnabled').checked = false;
+            updateScheduleTable();
+            addLog('info', 'スケジュール設定をデフォルトに戻しました');
+        }
     </script>
 </body>
 </html>
