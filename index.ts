@@ -60,7 +60,12 @@ async function runJob() {
   }
 
   for (const genreId of targetGenres) {
-    main(getRakutenRankingDataByGenre, genreId);
+    try {
+      await main(getRakutenRankingDataByGenre, genreId);
+    } catch (error) {
+      console.error(`ジャンル ${genreId} の処理でエラーが発生しました:`, error);
+      console.log('他のジャンルの処理を続行します');
+    }
   }
   console.log("End job:" + new Date().toLocaleString());
 }
@@ -69,22 +74,42 @@ async function main(
   getRakutenRankingData: (genreOrKeyword: string, numberToday: number) => any,
   genreOrKeyword: string
 ) {
-  const numberToday = getNumberToday();
-  const elements = await getRakutenRankingData(genreOrKeyword, numberToday);
-  await postRakutenRoom(elements);
-  console.log("End job:" + new Date().toLocaleString());
+  try {
+    const numberToday = getNumberToday();
+    const elements = await getRakutenRankingData(genreOrKeyword, numberToday);
+    
+    if (elements && elements.length > 0) {
+      await postRakutenRoom(elements);
+      console.log(`${genreOrKeyword} の処理が完了しました: ${new Date().toLocaleString()}`);
+    } else {
+      console.log(`${genreOrKeyword} の商品データが取得できませんでした`);
+    }
+  } catch (error) {
+    console.error(`${genreOrKeyword} の処理中にエラーが発生しました:`, error);
+    throw error; // runJob内でキャッチされる
+  }
 }
 
 const args = process.argv.slice(2);
 const options = parseCommandLineArgs(args);
 if (options.genre) {
-  main(getRakutenRankingDataByGenre, options.genre);
+  main(getRakutenRankingDataByGenre, options.genre).catch(error => {
+    console.error("手動実行でエラーが発生しました:", error);
+    process.exit(1);
+  });
 } else if (options.keyword) {
-  main(getRakutenRankingDataByKeyword, options.keyword);
+  main(getRakutenRankingDataByKeyword, options.keyword).catch(error => {
+    console.error("手動実行でエラーが発生しました:", error);
+    process.exit(1);
+  });
 } else {
-  const job = new CronJob("0 0 * * * *", () => {
+  const job = new CronJob("0 0 * * * *", async () => {
     console.log("Start job:" + new Date().toLocaleString());
-    runJob();
+    try {
+      await runJob();
+    } catch (error) {
+      console.error("自動実行中にエラーが発生しましたが、次回の実行は継続されます:", error);
+    }
   });
   job.start();
 }

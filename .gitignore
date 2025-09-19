@@ -7,3 +7,6 @@ memo.txt
 /.claude
 /LP
 config.json
+/dist
+/manual
+dist.zip

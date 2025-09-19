@@ -6,14 +6,17 @@ export async function getRakutenRankingDataByGenre(
   page: number
 ) {
   const config = configManager.getConfig();
-  const RAKUTEN_RANKING_URL = `https://app.rakuten.co.jp/services/api/IchibaItem/Ranking/20220601?genreId=${genreId}&page=${page}`;
+  const RAKUTEN_RANKING_URL = `https://app.rakuten.co.jp/services/api/IchibaItem/Ranking/20220601?format=json&genreId=${genreId}&page=${page}`;
 
+  const apiKey = config.rakuten.apiKey.trim();
+  console.log('APIキー:', apiKey);
+  console.log(RAKUTEN_RANKING_URL);
   try {
     const response = await axios.get(RAKUTEN_RANKING_URL, {
       params: {
-        applicationId: config.rakuten.apiKey,
+        applicationId: apiKey,
       },
-      timeout: 10000, // 10秒タイムアウト
+      timeout: 20000, // 10秒タイムアウト
     });
 
     // 21件目まで返す.
@@ -21,14 +24,8 @@ export async function getRakutenRankingDataByGenre(
     return response.data.Items;
   } catch (error: any) {
     console.error(`楽天API呼び出しエラー (genreId: ${genreId}, page: ${page}):`, error.message);
-    
-    // ECONNRESET や接続エラーの場合は空配列を返す
-    if (error.code === 'ECONNRESET' || error.code === 'ETIMEDOUT') {
-      console.log('接続エラーのため空の結果を返します');
-      return [];
-    }
-    
-    throw error; // その他のエラーは再スロー
+    console.log('エラーのため空の結果を返します');
+    return [];
   }
 }
 
@@ -39,10 +36,11 @@ export const getRakutenRankingDataByKeyword = async (
   const config = configManager.getConfig();
   const RAKUTEN_SEARCH_URL = `https://app.rakuten.co.jp/services/api/IchibaItem/Search/20220601?format=json&availability=1&orFlag=0&keyword=${keyword}&page=${page}`;
 
+  const apiKey = config.rakuten.apiKey.trim();
   try {
     const response = await axios.get(RAKUTEN_SEARCH_URL, {
       params: {
-        applicationId: config.rakuten.apiKey,
+        applicationId: apiKey,
       },
       timeout: 10000, // 10秒タイムアウト
     });
@@ -50,13 +48,7 @@ export const getRakutenRankingDataByKeyword = async (
     return response.data.Items;
   } catch (error: any) {
     console.error(`楽天API検索エラー (keyword: ${keyword}, page: ${page}):`, error.message);
-    
-    // ECONNRESET や接続エラーの場合は空配列を返す
-    if (error.code === 'ECONNRESET' || error.code === 'ETIMEDOUT') {
-      console.log('接続エラーのため空の結果を返します');
-      return [];
-    }
-    
-    throw error; // その他のエラーは再スロー
+    console.log('エラーのため空の結果を返します');
+    return [];
   }
 };

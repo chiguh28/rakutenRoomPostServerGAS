@@ -11,7 +11,9 @@ const ROLE_CONTENT = `楽天ROOMに投稿する文章を商品を購入したく
 - 【と】は文字化けするので絶対に使わないでください。
 - 絵文字を使ってください。
 - 文章の最後に関連するハッシュタグをつけてください
-- 350文字以内でお願いします。`;
+- 250文字以内でお願いします。
+- 投稿する文章以外のことは一切書かないでください。
+- 日本語で書いてください。`;
 
 const ASSISTANT_CONTENT = `
 🦄✨ ユニコーンが誘う魔法のユートピアへようこそ ✨🦄
@@ -35,25 +37,22 @@ export async function generateProductDescription(
   });
 
   try {
-    const prompt = `以下の商品をあなたは購入しました。他の人が購入したくなるような魅力的でフレンドリーな文章を書いてください。
-  250字以内に収めてください。
-  
-  以下、商品の特徴
-  ${catchcopy}
-  ${itemName}
-  
-  `;
+    const prompt = `${ROLE_CONTENT}
+
+以下は良い例です：
+${ASSISTANT_CONTENT}
+
+以下の商品をあなたは購入しました。主婦が購入したくなるような魅力的でフレンドリーな文章を感想を含めて書いてください。
+250字以内に収めてください。
+
+以下、商品の特徴
+${catchcopy}
+${itemName}
+
+`;
 
     const completion = await openai.chat.completions.create({
       messages: [
-        {
-          role: "system",
-          content: ROLE_CONTENT,
-        },
-        {
-          role: "assistant",
-          content: ASSISTANT_CONTENT,
-        },
         { role: "user", content: prompt },
       ],
       model: config.lmStudio.model,
