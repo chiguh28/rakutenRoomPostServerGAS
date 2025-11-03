@@ -364,6 +364,30 @@
                 <button class="button" onclick="setGenre('100026')">本・雑誌・コミック (100026)</button>
                 <button class="button" onclick="setGenre('564500')">水・ソフトドリンク (564500)</button>
             </div>
+
+            <div class="card">
+                <h2>商品削除</h2>
+                <p style="margin-bottom: 15px; color: #666;">投稿済みの商品を削除します。この操作は取り消せません。</p>
+                <div class="form-group">
+                    <label>
+                        <input type="radio" name="deleteType" value="all" checked> すべての商品を削除
+                    </label>
+                    <label style="margin-left: 15px;">
+                        <input type="radio" name="deleteType" value="count"> 指定件数を削除
+                    </label>
+                </div>
+                <div id="deleteCountInput" class="form-group hidden">
+                    <label for="deleteCount">削除件数</label>
+                    <input type="number" id="deleteCount" placeholder="削除する商品数を入力" min="1" value="10">
+                </div>
+                <button id="deleteButton" class="button danger" onclick="startDeletion()">商品を削除</button>
+                <div id="deleteProgress" class="hidden" style="margin-top: 10px;">
+                    <div style="background: #e9ecef; border-radius: 4px; padding: 5px;">
+                        <div id="deleteProgressBar" style="background: #dc3545; height: 20px; border-radius: 4px; width: 0%; transition: width 0.3s;"></div>
+                    </div>
+                    <div id="deleteProgressText" style="margin-top: 5px; text-align: center; font-size: 14px;">0 / 0</div>
+                </div>
+            </div>
             
             <!-- ログ表示 -->
             <div class="card log-container" id="logContainer">
@@ -427,10 +451,10 @@
                 radio.addEventListener('change', function() {
                     const genreInput = document.getElementById('genreInput');
                     const keywordInput = document.getElementById('keywordInput');
-                    
+
                     genreInput.classList.add('hidden');
                     keywordInput.classList.add('hidden');
-                    
+
                     if (this.value === 'genre') {
                         genreInput.classList.remove('hidden');
                     } else if (this.value === 'keyword') {
@@ -438,13 +462,25 @@
                     }
                 });
             });
-            
+
             // ジャンル選択の変更
             document.getElementById('genreSelect').addEventListener('change', function() {
                 const genreId = document.getElementById('genreId');
                 if (this.value) {
                     genreId.value = this.value;
                 }
+            });
+
+            // 削除タイプの変更
+            document.querySelectorAll('input[name="deleteType"]').forEach(radio => {
+                radio.addEventListener('change', function() {
+                    const deleteCountInput = document.getElementById('deleteCountInput');
+                    if (this.value === 'count') {
+                        deleteCountInput.classList.remove('hidden');
+                    } else {
+                        deleteCountInput.classList.add('hidden');
+                    }
+                });
             });
         }
         
@@ -899,6 +935,88 @@
             updateScheduleTable();
             addLog('info', 'スケジュール設定をデフォルトに戻しました');
         }
+
+        // 削除機能
+        async function startDeletion() {
+            const deleteType = document.querySelector('input[name="deleteType"]:checked').value;
+            const deleteCountInput = document.getElementById('deleteCount');
+
+            // 確認ダイアログ
+            let confirmMessage = 'すべての投稿済み商品を削除します。本当によろしいですか？';
+            if (deleteType === 'count') {
+                const count = deleteCountInput.value;
+                if (!count || parseInt(count) <= 0) {
+                    addLog('error', '削除件数を正しく入力してください');
+                    return;
+                }
+                confirmMessage = `${count}件の商品を削除します。本当によろしいですか？`;
+            }
+
+            if (!confirm(confirmMessage + '\n\nこの操作は取り消せません。')) {
+                return;
+            }
+
+            const deleteButton = document.getElementById('deleteButton');
+            const deleteProgress = document.getElementById('deleteProgress');
+            const deleteProgressBar = document.getElementById('deleteProgressBar');
+            const deleteProgressText = document.getElementById('deleteProgressText');
+
+            // ボタンを無効化
+            deleteButton.disabled = true;
+            deleteProgress.classList.remove('hidden');
+            deleteProgressBar.style.width = '0%';
+            deleteProgressText.textContent = '削除を開始しています...';
+
+            try {
+                const requestData = {
+                    deleteAll: deleteType === 'all',
+                    deleteCount: deleteType === 'count' ? parseInt(deleteCountInput.value) : undefined
+                };
+
+                addLog('info', '商品削除を開始しました...');
+
+                const response = await fetch('/api/delete-products', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestData)
+                });
+
+                if (response.ok) {
+                    // SSEでリアルタイム進捗を受信する代わりに、結果を待つ
+                    const result = await response.json();
+
+                    if (result.success) {
+                        deleteProgressBar.style.width = '100%';
+                        deleteProgressText.textContent = `完了: ${result.deleted}件削除`;
+                        addLog('info', `商品削除が完了しました: ${result.deleted}件を削除`);
+                    } else {
+                        addLog('error', `商品削除に失敗しました: ${result.error}`);
+                    }
+                } else {
+                    const error = await response.json();
+                    addLog('error', `商品削除に失敗しました: ${error.error}`);
+                }
+            } catch (error) {
+                addLog('error', '商品削除中にエラーが発生しました: ' + error.message);
+            } finally {
+                deleteButton.disabled = false;
+                setTimeout(() => {
+                    deleteProgress.classList.add('hidden');
+                }, 3000);
+            }
+        }
+
+        // 削除進捗のソケットイベント
+        socket.on('delete-progress', function(data) {
+            const deleteProgressBar = document.getElementById('deleteProgressBar');
+            const deleteProgressText = document.getElementById('deleteProgressText');
+
+            if (deleteProgressBar && deleteProgressText) {
+                const percentage = (data.deleted / data.total) * 100;
+                deleteProgressBar.style.width = percentage + '%';
+                deleteProgressText.textContent = `${data.deleted} / ${data.total}`;
+            }
+        });
     </script>
 </body>
 </html>
