@@ -120,74 +120,62 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
         await page.waitForTimeout(2000);
         console.log(`商品詳細ページに移動しました: ${page.url()}`);
 
-        // 詳細ページで削除ボタンを探す
-        const deleteButtonFound = await page.evaluate(() => {
-          // 削除ボタンを探す（テキストに「削除」が含まれるボタンやリンク）
-          const allElements = Array.from(document.querySelectorAll('button, a, div[role="button"]'));
-          const deleteButton = allElements.find(el => {
-            const text = el.textContent?.trim() || '';
-            return text.includes('削除') || text === 'delete' || text === 'Delete';
-          }) as HTMLElement;
+        // 詳細ページで削除ボタンを探してクリック
+        // aria-label="削除" を持つボタンを探す
+        const deleteButtonClicked = await page.evaluate(() => {
+          const deleteButton = document.querySelector('button[aria-label="削除"]') as HTMLElement;
 
           if (deleteButton) {
             deleteButton.click();
             return true;
           }
+
+          // フォールバック: テキストで「削除」を含むボタンを探す
+          const allButtons = Array.from(document.querySelectorAll('button'));
+          const deleteBtn = allButtons.find(btn => {
+            const text = btn.textContent?.trim() || '';
+            const ariaLabel = btn.getAttribute('aria-label') || '';
+            return text === '削除' || ariaLabel === '削除';
+          }) as HTMLElement;
+
+          if (deleteBtn) {
+            deleteBtn.click();
+            return true;
+          }
+
           return false;
         });
 
-        if (!deleteButtonFound) {
-          console.log("削除ボタンが見つかりませんでした。メニューを探します...");
-
-          // メニューボタン（三点リーダーなど）を探す
-          const menuFound = await page.evaluate(() => {
-            const menuButtons = Array.from(document.querySelectorAll('button, div[role="button"], a'));
-            const menuButton = menuButtons.find(el => {
-              const ariaLabel = el.getAttribute('aria-label') || '';
-              const text = el.textContent?.trim() || '';
-              return ariaLabel.includes('メニュー') || ariaLabel.includes('menu') ||
-                     text === '⋮' || text === '…' || text === '︙';
-            }) as HTMLElement;
-
-            if (menuButton) {
-              menuButton.click();
-              return true;
-            }
-            return false;
+        if (!deleteButtonClicked) {
+          console.log("削除ボタンが見つかりませんでした。スキップします。");
+          // マイコレクションページに戻る
+          await page.goto("https://room.rakuten.co.jp/mypage/products", {
+            waitUntil: 'networkidle2'
           });
-
-          if (menuFound) {
-            await page.waitForTimeout(500);
-
-            // メニューから削除オプションを探す
-            await page.evaluate(() => {
-              const allElements = Array.from(document.querySelectorAll('button, a, li, div[role="button"]'));
-              const deleteOption = allElements.find(el => {
-                const text = el.textContent?.trim() || '';
-                return text.includes('削除') || text === 'delete' || text === 'Delete';
-              }) as HTMLElement;
-
-              if (deleteOption) {
-                deleteOption.click();
-              }
-            });
-          }
+          await page.waitForTimeout(2000);
+          continue;
         }
 
+        console.log("削除ボタンをクリックしました");
         await page.waitForTimeout(1000);
 
-        // 確認ダイアログの「削除」ボタンをクリック
+        // ポップアップで確認ダイアログの「削除」ボタンをクリック
         const confirmDeleted = await page.evaluate(() => {
-          const allButtons = Array.from(document.querySelectorAll('button, div[role="button"]'));
-          const confirmButton = allButtons.find(el => {
-            const text = el.textContent?.trim() || '';
-            return text === '削除' || text === 'OK' || text === '確認' || text === 'はい' || text === 'Delete';
+          // ポップアップ内の削除ボタンを探す
+          const allButtons = Array.from(document.querySelectorAll('button'));
+
+          // aria-label="削除" または テキストが「削除」のボタンを探す
+          const confirmButton = allButtons.find(btn => {
+            const text = btn.textContent?.trim() || '';
+            const ariaLabel = btn.getAttribute('aria-label') || '';
+            return (text === '削除' || ariaLabel === '削除') && btn.offsetParent !== null; // 表示されているボタン
           }) as HTMLElement;
 
           if (confirmButton) {
             confirmButton.click();
             return true;
           }
+
           return false;
         });
 
@@ -200,7 +188,7 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
             options.onProgress(deletedCount, actualDeleteCount);
           }
         } else {
-          console.log("確認ボタンが見つかりませんでした");
+          console.log("確認ダイアログの削除ボタンが見つかりませんでした");
         }
 
         // 削除後の待機
