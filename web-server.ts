@@ -6,6 +6,7 @@ import fs from 'fs';
 import { configManager } from './src/config';
 import { spawn, ChildProcess } from 'child_process';
 import StopController from './src/StopController';
+import deleteRoomProducts from './src/deleteRoomProducts';
 
 const app = express();
 const server = http.createServer(app);
@@ -287,6 +288,42 @@ app.post('/api/stop', (req, res) => {
   }, 2000); // 2秒後に強制終了
 
   res.json({ success: true });
+});
+
+// 商品削除API
+app.post('/api/delete-products', async (req, res) => {
+  try {
+    const { deleteAll, deleteCount } = req.body;
+
+    io.emit('log', { type: 'info', message: '商品削除処理を開始します...' });
+
+    const options = {
+      deleteCount: deleteAll ? undefined : deleteCount,
+      onProgress: (deleted: number, total: number) => {
+        io.emit('delete-progress', { deleted, total });
+        io.emit('log', { type: 'info', message: `削除進捗: ${deleted}/${total}` });
+      }
+    };
+
+    const result = await deleteRoomProducts(options);
+
+    io.emit('log', {
+      type: 'info',
+      message: `商品削除が完了しました: ${result.deleted}件を削除`
+    });
+
+    res.json({
+      success: true,
+      deleted: result.deleted,
+      total: result.total
+    });
+
+  } catch (error) {
+    console.error('削除処理中にエラーが発生しました:', error);
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    io.emit('log', { type: 'error', message: `削除処理エラー: ${errorMessage}` });
+    res.status(500).json({ error: errorMessage });
+  }
 });
 
 // WebSocket connection
