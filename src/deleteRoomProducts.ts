@@ -93,90 +93,99 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
       try {
         console.log(`商品 ${i + 1}/${actualDeleteCount} を削除中...`);
 
-        // 商品の削除メニューを開く（3点リーダーなどをクリック）
-        const menuOpened = await page.evaluate(() => {
-          const productItems = document.querySelectorAll('[data-test-id="product-item"]');
-          if (productItems.length === 0) return false;
+        // 実際のHTMLに基づいた商品の選択
+        // 商品のリンクをクリックして詳細ページに移動
+        const productClicked = await page.evaluate(() => {
+          // 実際のHTMLでは .container--JAywt.collect--3N1ip が商品のコンテナ
+          const productContainers = document.querySelectorAll('.container--JAywt.collect--3N1ip');
+          if (productContainers.length === 0) return false;
 
-          const firstProduct = productItems[0];
-          // 削除メニューボタンを探す（実装によって異なる可能性があります）
-          const menuButton = firstProduct.querySelector('[data-test-id="product-menu-button"]') as HTMLElement
-            || firstProduct.querySelector('.product-menu-button') as HTMLElement
-            || firstProduct.querySelector('[aria-label="メニュー"]') as HTMLElement;
+          const firstProduct = productContainers[0];
+          // 画像リンクをクリック
+          const linkElement = firstProduct.querySelector('.link-image--2kguM') as HTMLElement;
 
-          if (menuButton) {
-            menuButton.click();
+          if (linkElement) {
+            linkElement.click();
             return true;
           }
           return false;
         });
 
-        if (!menuOpened) {
-          console.log("メニューボタンが見つかりません。別の方法を試します。");
+        if (!productClicked) {
+          console.log("商品が見つかりませんでした。スキップします。");
+          continue;
+        }
 
-          // 別のアプローチ: 商品を直接クリックして詳細ページから削除
-          await page.evaluate(() => {
-            const productItems = document.querySelectorAll('[data-test-id="product-item"]');
-            if (productItems.length > 0) {
-              const firstProduct = productItems[0] as HTMLElement;
-              firstProduct.click();
-            }
-          });
+        // 詳細ページの読み込みを待つ
+        await page.waitForTimeout(2000);
+        console.log(`商品詳細ページに移動しました: ${page.url()}`);
 
-          await page.waitForTimeout(1000);
+        // 詳細ページで削除ボタンを探す
+        const deleteButtonFound = await page.evaluate(() => {
+          // 削除ボタンを探す（テキストに「削除」が含まれるボタンやリンク）
+          const allElements = Array.from(document.querySelectorAll('button, a, div[role="button"]'));
+          const deleteButton = allElements.find(el => {
+            const text = el.textContent?.trim() || '';
+            return text.includes('削除') || text === 'delete' || text === 'Delete';
+          }) as HTMLElement;
 
-          // 削除ボタンを探してクリック
-          const deleteButtonClicked = await page.evaluate(() => {
-            const deleteButtons = Array.from(document.querySelectorAll('button, a'))
-              .filter(el => {
-                const text = el.textContent?.trim() || '';
-                return text.includes('削除') || text.includes('delete');
-              });
+          if (deleteButton) {
+            deleteButton.click();
+            return true;
+          }
+          return false;
+        });
 
-            if (deleteButtons.length > 0) {
-              (deleteButtons[0] as HTMLElement).click();
+        if (!deleteButtonFound) {
+          console.log("削除ボタンが見つかりませんでした。メニューを探します...");
+
+          // メニューボタン（三点リーダーなど）を探す
+          const menuFound = await page.evaluate(() => {
+            const menuButtons = Array.from(document.querySelectorAll('button, div[role="button"], a'));
+            const menuButton = menuButtons.find(el => {
+              const ariaLabel = el.getAttribute('aria-label') || '';
+              const text = el.textContent?.trim() || '';
+              return ariaLabel.includes('メニュー') || ariaLabel.includes('menu') ||
+                     text === '⋮' || text === '…' || text === '︙';
+            }) as HTMLElement;
+
+            if (menuButton) {
+              menuButton.click();
               return true;
             }
             return false;
           });
 
-          if (!deleteButtonClicked) {
-            console.log("削除ボタンが見つかりませんでした。スキップします。");
-            // マイコレクションページに戻る
-            await page.goto("https://room.rakuten.co.jp/mypage/products", {
-              waitUntil: 'networkidle2'
-            });
-            continue;
-          }
-        } else {
-          await page.waitForTimeout(500);
+          if (menuFound) {
+            await page.waitForTimeout(500);
 
-          // 削除オプションをクリック
-          await page.evaluate(() => {
-            const deleteOptions = Array.from(document.querySelectorAll('button, a, li'))
-              .filter(el => {
+            // メニューから削除オプションを探す
+            await page.evaluate(() => {
+              const allElements = Array.from(document.querySelectorAll('button, a, li, div[role="button"]'));
+              const deleteOption = allElements.find(el => {
                 const text = el.textContent?.trim() || '';
-                return text.includes('削除') || text.includes('delete');
-              });
+                return text.includes('削除') || text === 'delete' || text === 'Delete';
+              }) as HTMLElement;
 
-            if (deleteOptions.length > 0) {
-              (deleteOptions[0] as HTMLElement).click();
-            }
-          });
+              if (deleteOption) {
+                deleteOption.click();
+              }
+            });
+          }
         }
 
         await page.waitForTimeout(1000);
 
         // 確認ダイアログの「削除」ボタンをクリック
         const confirmDeleted = await page.evaluate(() => {
-          const confirmButtons = Array.from(document.querySelectorAll('button'))
-            .filter(el => {
-              const text = el.textContent?.trim() || '';
-              return text === '削除' || text === 'OK' || text === '確認';
-            });
+          const allButtons = Array.from(document.querySelectorAll('button, div[role="button"]'));
+          const confirmButton = allButtons.find(el => {
+            const text = el.textContent?.trim() || '';
+            return text === '削除' || text === 'OK' || text === '確認' || text === 'はい' || text === 'Delete';
+          }) as HTMLElement;
 
-          if (confirmButtons.length > 0) {
-            (confirmButtons[0] as HTMLElement).click();
+          if (confirmButton) {
+            confirmButton.click();
             return true;
           }
           return false;
@@ -197,16 +206,14 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
         // 削除後の待機
         await page.waitForTimeout(2000);
 
-        // マイコレクションページに戻る（必要に応じて）
+        // マイコレクションページに戻る
         const currentUrl = page.url();
         if (!currentUrl.includes('mypage/products')) {
           await page.goto("https://room.rakuten.co.jp/mypage/products", {
             waitUntil: 'networkidle2'
           });
+          await page.waitForTimeout(2000);
         }
-
-        // 次の削除のために少し待機
-        await page.waitForTimeout(1000);
 
       } catch (error) {
         console.error(`商品 ${i + 1} の削除中にエラーが発生しました:`, error);
@@ -215,6 +222,7 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
           await page.goto("https://room.rakuten.co.jp/mypage/products", {
             waitUntil: 'networkidle2'
           });
+          await page.waitForTimeout(2000);
         } catch (navError) {
           console.error("ページの再読み込みに失敗しました:", navError);
         }
