@@ -2,6 +2,7 @@ import puppeteer from "puppeteer";
 import os from "os";
 import { generateProductDescription } from "./generateProductDescription";
 import { configManager } from './config';
+import StopController from './StopController';
 
 const scrapeWebsite = async (
   url: string,
@@ -9,6 +10,14 @@ const scrapeWebsite = async (
   itemName: string
 ) => {
   console.log("1:" + new Date().toLocaleString());
+
+  const stopController = StopController.getInstance();
+
+  // 停止要求チェック
+  if (stopController.isStopRequested()) {
+    console.log('投稿処理を停止します（scrapeWebsite開始時）');
+    return false;
+  }
 
   const config = configManager.getConfig();
   const userId = config.rakuten.userId;
@@ -48,6 +57,13 @@ const scrapeWebsite = async (
     visible: true,
   });
 
+  // 停止要求チェック
+  if (stopController.isStopRequested()) {
+    console.log('投稿処理を停止します（ログイン後）');
+    await browser.close();
+    return false;
+  }
+
   // コレ！済みの場合は、処理を終了
   let modalElement = null;
   try {
@@ -63,6 +79,13 @@ const scrapeWebsite = async (
     return false;
   }
 
+  // 停止要求チェック
+  if (stopController.isStopRequested()) {
+    console.log('投稿処理を停止します（商品説明生成前）');
+    await browser.close();
+    return false;
+  }
+
   // メッセージ取得
   const productDescription = await generateProductDescription(
     catchcopy,
@@ -71,6 +94,13 @@ const scrapeWebsite = async (
   const productDescription500 = productDescription?.slice(0, 500) || "";
   console.log("2:" + new Date().toLocaleString());
   console.log(productDescription500);
+
+  // 停止要求チェック
+  if (stopController.isStopRequested()) {
+    console.log('投稿処理を停止します（投稿前）');
+    await browser.close();
+    return false;
+  }
 
   //　投稿処理
   await page.waitForSelector("#collect-content", {

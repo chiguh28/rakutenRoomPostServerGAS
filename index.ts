@@ -7,6 +7,7 @@ import path from "path";
 dotenv.config();
 
 import parseCommandLineArgs from "./src/parseCommandLineArgs";
+import StopController from "./src/StopController";
 import {
   getRakutenRankingDataByGenre,
   getRakutenRankingDataByKeyword,
@@ -33,12 +34,19 @@ function loadScheduleConfig() {
 async function runJob() {
   const today = new Date();
   const currentHour = today.getHours();
-  
+  const stopController = StopController.getInstance();
+
   // Web UIで設定されたスケジュール設定をチェック
   const scheduleConfig = loadScheduleConfig();
-  
+
   if (scheduleConfig && !scheduleConfig.enabled) {
     console.log("スケジュール実行が無効になっています");
+    return;
+  }
+
+  // 停止要求チェック
+  if (stopController.isStopRequested()) {
+    console.log("停止要求があるため、ジョブを実行しません");
     return;
   }
   
@@ -60,6 +68,12 @@ async function runJob() {
   }
 
   for (const genreId of targetGenres) {
+    // 停止要求チェック
+    if (stopController.isStopRequested()) {
+      console.log("停止要求があるため、残りのジャンル処理を中止します");
+      break;
+    }
+
     try {
       await main(getRakutenRankingDataByGenre, genreId);
     } catch (error) {
@@ -74,12 +88,21 @@ async function main(
   getRakutenRankingData: (genreOrKeyword: string, numberToday: number) => any,
   genreOrKeyword: string
 ) {
+  const stopController = StopController.getInstance();
+  stopController.reset(); // 実行開始時にリセット
+
   try {
     const numberToday = getNumberToday();
     const elements = await getRakutenRankingData(genreOrKeyword, numberToday);
-    
+
     if (elements && elements.length > 0) {
       await postRakutenRoom(elements);
+
+      if (stopController.isStopRequested()) {
+        console.log(`${genreOrKeyword} の処理中に停止要求を受信しました`);
+        process.exit(0);
+      }
+
       console.log(`${genreOrKeyword} の処理が完了しました: ${new Date().toLocaleString()}`);
     } else {
       console.log(`${genreOrKeyword} の商品データが取得できませんでした`);

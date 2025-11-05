@@ -5,6 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import { configManager } from './src/config';
 import { spawn, ChildProcess } from 'child_process';
+import StopController from './src/StopController';
 
 const app = express();
 const server = http.createServer(app);
@@ -215,7 +216,11 @@ app.post('/api/start', (req, res) => {
   }
 
   const { type, value } = req.body;
-  
+
+  // 停止要求をクリア
+  const stopController = StopController.getInstance();
+  stopController.reset();
+
   try {
     const args = ['index.ts'];
     if (type === 'genre') {
@@ -265,10 +270,22 @@ app.post('/api/stop', (req, res) => {
     return res.status(400).json({ error: 'Not running' });
   }
 
-  currentProcess.kill();
-  isRunning = false;
-  currentProcess = null;
-  
+  // 投稿処理中の停止要求をStopControllerに通知
+  const stopController = StopController.getInstance();
+  stopController.requestStop();
+
+  io.emit('log', { type: 'info', message: '停止要求を送信しました。投稿処理中の場合は完了を待って停止します。' });
+
+  // プロセスを強制終了（投稿処理中も含む）
+  setTimeout(() => {
+    if (currentProcess && isRunning) {
+      currentProcess.kill('SIGTERM');
+      isRunning = false;
+      currentProcess = null;
+      io.emit('log', { type: 'info', message: 'プロセスを終了しました。' });
+    }
+  }, 2000); // 2秒後に強制終了
+
   res.json({ success: true });
 });
 
