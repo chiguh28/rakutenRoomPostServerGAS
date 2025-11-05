@@ -26,18 +26,29 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
     const userAgent = getUserAgent();
     await page.setUserAgent(userAgent);
 
-    // 楽天ROOMマイページにアクセス
-    const myPageUrl = "https://room.rakuten.co.jp/mypage";
-    await page.goto(myPageUrl, { waitUntil: 'networkidle2' });
-    console.log("マイページにアクセスしました");
+    // 楽天ROOMのトップページにアクセス
+    await page.goto("https://room.rakuten.co.jp/", { waitUntil: 'networkidle2' });
+    console.log("楽天ROOMにアクセスしました");
 
     // ログインが必要かチェック
     const needsLogin = await page.evaluate(() => {
-      return document.querySelector("#user_id") !== null;
+      return document.querySelector("#user_id") !== null ||
+             !document.querySelector('a[href*="/room_"]'); // my ROOMリンクがない場合
     });
 
     if (needsLogin) {
       console.log("ログイン処理を開始します");
+
+      // ログインページに移動（必要に応じて）
+      const hasLoginForm = await page.evaluate(() => {
+        return document.querySelector("#user_id") !== null;
+      });
+
+      if (!hasLoginForm) {
+        // ログインページにリダイレクト
+        await page.goto("https://room.rakuten.co.jp/", { waitUntil: 'networkidle2' });
+      }
+
       // ログイン処理 - Step 1: ユーザーID入力
       await page.waitForSelector("#user_id", { visible: true });
       await page.type("#user_id", userId);
@@ -59,18 +70,61 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
       console.log("ログインが完了しました");
     }
 
-    // マイコレクションページに移動
-    await page.goto("https://room.rakuten.co.jp/mypage/products", {
-      waitUntil: 'networkidle2'
+    // my ROOMリンクをクリックしてマイページに移動
+    const myRoomClicked = await page.evaluate(() => {
+      // 4番目のリンクを探す、またはテキストが "my ROOM" のリンクを探す
+      const menuLinks = document.querySelectorAll('.menu--1bNEG a');
+
+      // 4番目のリンク（0ベースなので3）
+      if (menuLinks.length > 3) {
+        (menuLinks[3] as HTMLElement).click();
+        return true;
+      }
+
+      // フォールバック: "my ROOM" テキストを含むリンクを探す
+      const links = Array.from(document.querySelectorAll('a'));
+      const myRoomLink = links.find(link => {
+        return link.textContent?.includes('my ROOM') || link.href.includes('/room_');
+      });
+
+      if (myRoomLink) {
+        (myRoomLink as HTMLElement).click();
+        return true;
+      }
+
+      return false;
     });
-    console.log("マイコレクションページに移動しました");
+
+    if (!myRoomClicked) {
+      console.log("my ROOMリンクが見つかりませんでした。直接URLを取得します。");
+
+      // my ROOMのURLを取得
+      const myRoomUrl = await page.evaluate(() => {
+        const links = Array.from(document.querySelectorAll('a'));
+        const myRoomLink = links.find(link => link.href.includes('/room_') && link.href.includes('/items'));
+        return myRoomLink?.href || null;
+      });
+
+      if (myRoomUrl) {
+        await page.goto(myRoomUrl, { waitUntil: 'networkidle2' });
+      } else {
+        throw new Error("my ROOMのURLが見つかりませんでした");
+      }
+    } else {
+      await page.waitForNavigation({ waitUntil: 'networkidle2' });
+    }
+
+    console.log("マイコレクションページに移動しました: " + page.url());
+
+    // マイコレクションページのURLを保存（削除後に戻るため）
+    const myCollectionUrl = page.url();
 
     // ページが読み込まれるまで待機
     await page.waitForTimeout(2000);
 
-    // 削除対象の商品数を取得
+    // 削除対象の商品数を取得（実際のHTMLクラスを使用）
     const totalProducts = await page.evaluate(() => {
-      const productElements = document.querySelectorAll('[data-test-id="product-item"]');
+      const productElements = document.querySelectorAll('.container--JAywt.collect--3N1ip');
       return productElements.length;
     });
 
@@ -149,7 +203,7 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
         if (!deleteButtonClicked) {
           console.log("削除ボタンが見つかりませんでした。スキップします。");
           // マイコレクションページに戻る
-          await page.goto("https://room.rakuten.co.jp/mypage/products", {
+          await page.goto(myCollectionUrl, {
             waitUntil: 'networkidle2'
           });
           await page.waitForTimeout(2000);
@@ -196,8 +250,8 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
 
         // マイコレクションページに戻る
         const currentUrl = page.url();
-        if (!currentUrl.includes('mypage/products')) {
-          await page.goto("https://room.rakuten.co.jp/mypage/products", {
+        if (!currentUrl.includes('/items')) {
+          await page.goto(myCollectionUrl, {
             waitUntil: 'networkidle2'
           });
           await page.waitForTimeout(2000);
@@ -207,7 +261,7 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
         console.error(`商品 ${i + 1} の削除中にエラーが発生しました:`, error);
         // エラーが発生しても続行
         try {
-          await page.goto("https://room.rakuten.co.jp/mypage/products", {
+          await page.goto(myCollectionUrl, {
             waitUntil: 'networkidle2'
           });
           await page.waitForTimeout(2000);
