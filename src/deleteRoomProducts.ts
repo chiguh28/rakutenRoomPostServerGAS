@@ -27,7 +27,7 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
     await page.setUserAgent(userAgent);
 
     // 楽天ROOMのトップページにアクセス（ログインページに自動リダイレクトされる）
-    await page.goto("https://room.rakuten.co.jp/items", { waitUntil: 'networkidle2' });
+    await page.goto("https://room.rakuten.co.jp/items", { waitUntil: 'networkidle2',timeout: 100000 });
     console.log("楽天ROOMにアクセスしました");
 
     // アカウント登録/ログインボタンをクリック
@@ -37,44 +37,36 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
     console.log("ログインボタンをクリックしました");
 
     // ログイン処理 - Step 1: ユーザーID入力
-    await page.waitForSelector("#user_id", { visible: true });
+    await page.waitForSelector("#user_id", { visible: true,timeout: 100000 });
     await page.type("#user_id", userId);
 
     // 次へボタンをクリック
-    await page.waitForSelector("#cta001", { visible: true });
+    await page.waitForSelector("#cta001", { visible: true ,timeout: 100000});
     await page.click("#cta001");
 
     // Step 2: パスワード入力
-    await page.waitForSelector("#password_current", { visible: true });
+    await page.waitForSelector("#password_current", { visible: true,timeout: 100000 });
     await page.type("#password_current", password);
 
     // 次へボタンをクリック
-    await page.waitForSelector("#cta011", { visible: true });
+    await page.waitForSelector("#cta011", { visible: true,timeout: 100000 });
     await page.click("#cta011");
 
     // ログイン後のページ遷移を待つ
-    await page.waitForNavigation({ waitUntil: 'networkidle2' });
+    await page.waitForNavigation({ waitUntil: 'networkidle2',timeout: 100000 });
+    // await page.waitForSelector('.container--1S0QH', { visible: true, timeout: 100000 });
     console.log("ログインが完了しました")
 
-    // my ROOMリンクをクリックしてマイページに移動
+    // メニューが表示されるまで待機
+    await page.waitForSelector('ul.menu li.my-room a', { visible: true, timeout: 300000 });
+    console.log("メニューが表示されました");
+
+    // my ROOMリンク（ul.menuの4番目のli.my-room内のaタグ）をクリックしてマイページに移動
     const myRoomClicked = await page.evaluate(() => {
-      // 4番目のリンクを探す、またはテキストが "my ROOM" のリンクを探す
-      const menuLinks = document.querySelectorAll('.menu--1bNEG a');
-
-      // 4番目のリンク（0ベースなので3）
-      if (menuLinks.length > 3) {
-        (menuLinks[3] as HTMLElement).click();
-        return true;
-      }
-
-      // フォールバック: "my ROOM" テキストを含むリンクを探す
-      const links = Array.from(document.querySelectorAll('a'));
-      const myRoomLink = links.find(link => {
-        return link.textContent?.includes('my ROOM') || link.href.includes('/room_');
-      });
+      const myRoomLink = document.querySelector('ul.menu li.my-room a') as HTMLElement;
 
       if (myRoomLink) {
-        (myRoomLink as HTMLElement).click();
+        myRoomLink.click();
         return true;
       }
 
@@ -82,23 +74,11 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
     });
 
     if (!myRoomClicked) {
-      console.log("my ROOMリンクが見つかりませんでした。直接URLを取得します。");
-
-      // my ROOMのURLを取得
-      const myRoomUrl = await page.evaluate(() => {
-        const links = Array.from(document.querySelectorAll('a'));
-        const myRoomLink = links.find(link => link.href.includes('/room_') && link.href.includes('/items'));
-        return myRoomLink?.href || null;
-      });
-
-      if (myRoomUrl) {
-        await page.goto(myRoomUrl, { waitUntil: 'networkidle2' });
-      } else {
-        throw new Error("my ROOMのURLが見つかりませんでした");
-      }
-    } else {
-      await page.waitForNavigation({ waitUntil: 'networkidle2' });
+      throw new Error("my ROOMリンクが見つかりませんでした");
     }
+
+    console.log("my ROOMボタンをクリックしました");
+    await page.waitForNavigation({ waitUntil: 'networkidle2' ,timeout: 100000 });
 
     console.log("マイコレクションページに移動しました: " + page.url());
 
@@ -135,40 +115,34 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
 
         // 実際のHTMLに基づいた商品の選択
         // 商品のリンクをクリックして詳細ページに移動
-        const productClicked = await page.evaluate(() => {
+        const productExists = await page.evaluate(() => {
           // 実際のHTMLでは .container--JAywt.collect--3N1ip が商品のコンテナ
           const productContainers = document.querySelectorAll('.container--JAywt.collect--3N1ip');
           if (productContainers.length === 0) return false;
 
           const firstProduct = productContainers[0];
-          // 画像リンクをクリック
-          const linkElement = firstProduct.querySelector('.link-image--2kguM') as HTMLElement;
-
-          if (linkElement) {
-            linkElement.click();
-            return true;
-          }
-          return false;
+          // 画像リンクが存在するか確認
+          const linkElement = firstProduct.querySelector('a.link-image--2kguM');
+          return !!linkElement;
         });
 
-        if (!productClicked) {
+        if (!productExists) {
           console.log("商品が見つかりませんでした。スキップします。");
           continue;
         }
 
-        // 詳細ページの読み込みを待つ
-        await page.waitForTimeout(2000);
+        // ナビゲーションとクリックを同時に待機
+        await Promise.all([
+          page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 100000 }),
+          page.click('.container--JAywt.collect--3N1ip a.link-image--2kguM')
+        ]);
         console.log(`商品詳細ページに移動しました: ${page.url()}`);
 
-        // 詳細ページで削除ボタンを探してクリック
+        // 詳細ページで削除ボタンを探す
         // aria-label="削除" を持つボタンを探す
-        const deleteButtonClicked = await page.evaluate(() => {
-          const deleteButton = document.querySelector('button[aria-label="削除"]') as HTMLElement;
-
-          if (deleteButton) {
-            deleteButton.click();
-            return true;
-          }
+        const deleteButtonExists = await page.evaluate(() => {
+          const deleteButton = document.querySelector('button[aria-label="削除"]');
+          if (deleteButton) return true;
 
           // フォールバック: テキストで「削除」を含むボタンを探す
           const allButtons = Array.from(document.querySelectorAll('button'));
@@ -176,17 +150,12 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
             const text = btn.textContent?.trim() || '';
             const ariaLabel = btn.getAttribute('aria-label') || '';
             return text === '削除' || ariaLabel === '削除';
-          }) as HTMLElement;
+          });
 
-          if (deleteBtn) {
-            deleteBtn.click();
-            return true;
-          }
-
-          return false;
+          return !!deleteBtn;
         });
 
-        if (!deleteButtonClicked) {
+        if (!deleteButtonExists) {
           console.log("削除ボタンが見つかりませんでした。スキップします。");
           // マイコレクションページに戻る
           await page.goto(myCollectionUrl, {
@@ -196,39 +165,23 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
           continue;
         }
 
-        console.log("削除ボタンをクリックしました");
-        await page.waitForTimeout(1000);
-
-        // ポップアップで確認ダイアログの「削除」ボタンをクリック
-        const confirmDeleted = await page.evaluate(() => {
-          // ポップアップ内の削除ボタンを探す
-          const allButtons = Array.from(document.querySelectorAll('button'));
-
-          // aria-label="削除" または テキストが「削除」のボタンを探す
-          const confirmButton = allButtons.find(btn => {
-            const text = btn.textContent?.trim() || '';
-            const ariaLabel = btn.getAttribute('aria-label') || '';
-            return (text === '削除' || ariaLabel === '削除') && btn.offsetParent !== null; // 表示されているボタン
-          }) as HTMLElement;
-
-          if (confirmButton) {
-            confirmButton.click();
-            return true;
-          }
-
-          return false;
+        // ダイアログのハンドラーを設定（window.confirmなどのネイティブダイアログ用）
+        page.once('dialog', async (dialog) => {
+          console.log('ダイアログが表示されました:', dialog.message());
+          await dialog.accept(); // OKをクリック
         });
 
-        if (confirmDeleted) {
-          deletedCount++;
-          console.log(`商品を削除しました (${deletedCount}/${actualDeleteCount})`);
+        // 削除ボタンをクリック（ダイアログが表示される）
+        await page.click('button[aria-label="削除"]');
+        console.log("削除ボタンをクリックしました");
+        await page.waitForTimeout(2000);
 
-          // 進捗コールバック
-          if (options.onProgress) {
-            options.onProgress(deletedCount, actualDeleteCount);
-          }
-        } else {
-          console.log("確認ダイアログの削除ボタンが見つかりませんでした");
+        deletedCount++;
+        console.log(`商品を削除しました (${deletedCount}/${actualDeleteCount})`);
+
+        // 進捗コールバック
+        if (options.onProgress) {
+          options.onProgress(deletedCount, actualDeleteCount);
         }
 
         // 削除後の待機
@@ -238,7 +191,7 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
         const currentUrl = page.url();
         if (!currentUrl.includes('/items')) {
           await page.goto(myCollectionUrl, {
-            waitUntil: 'networkidle2'
+            waitUntil: 'networkidle2',timeout: 100000
           });
           await page.waitForTimeout(2000);
         }
@@ -248,7 +201,7 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
         // エラーが発生しても続行
         try {
           await page.goto(myCollectionUrl, {
-            waitUntil: 'networkidle2'
+            waitUntil: 'networkidle2',timeout: 100000
           });
           await page.waitForTimeout(2000);
         } catch (navError) {
