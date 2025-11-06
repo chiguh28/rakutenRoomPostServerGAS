@@ -26,49 +26,35 @@ const deleteRoomProducts = async (options: DeleteOptions = {}) => {
     const userAgent = getUserAgent();
     await page.setUserAgent(userAgent);
 
-    // 楽天ROOMのトップページにアクセス
-    await page.goto("https://room.rakuten.co.jp/", { waitUntil: 'networkidle2' });
+    // 楽天ROOMのトップページにアクセス（ログインページに自動リダイレクトされる）
+    await page.goto("https://room.rakuten.co.jp/items", { waitUntil: 'networkidle2' });
     console.log("楽天ROOMにアクセスしました");
 
-    // ログインが必要かチェック
-    const needsLogin = await page.evaluate(() => {
-      return document.querySelector("#user_id") !== null ||
-             !document.querySelector('a[href*="/room_"]'); // my ROOMリンクがない場合
-    });
+    // アカウント登録/ログインボタンをクリック
+    console.log("ログイン処理を開始します");
+    await page.waitForSelector("a.signUp-loginBtn", { visible: true });
+    await page.click("a.signUp-loginBtn");
+    console.log("ログインボタンをクリックしました");
 
-    if (needsLogin) {
-      console.log("ログイン処理を開始します");
+    // ログイン処理 - Step 1: ユーザーID入力
+    await page.waitForSelector("#user_id", { visible: true });
+    await page.type("#user_id", userId);
 
-      // ログインページに移動（必要に応じて）
-      const hasLoginForm = await page.evaluate(() => {
-        return document.querySelector("#user_id") !== null;
-      });
+    // 次へボタンをクリック
+    await page.waitForSelector("#cta001", { visible: true });
+    await page.click("#cta001");
 
-      if (!hasLoginForm) {
-        // ログインページにリダイレクト
-        await page.goto("https://room.rakuten.co.jp/", { waitUntil: 'networkidle2' });
-      }
+    // Step 2: パスワード入力
+    await page.waitForSelector("#password_current", { visible: true });
+    await page.type("#password_current", password);
 
-      // ログイン処理 - Step 1: ユーザーID入力
-      await page.waitForSelector("#user_id", { visible: true });
-      await page.type("#user_id", userId);
+    // 次へボタンをクリック
+    await page.waitForSelector("#cta011", { visible: true });
+    await page.click("#cta011");
 
-      // 次へボタンをクリック
-      await page.waitForSelector("#cta001", { visible: true });
-      await page.click("#cta001");
-
-      // Step 2: パスワード入力
-      await page.waitForSelector("#password_current", { visible: true });
-      await page.type("#password_current", password);
-
-      // 次へボタンをクリック
-      await page.waitForSelector("#cta011", { visible: true });
-      await page.click("#cta011");
-
-      // ログイン後のページ遷移を待つ
-      await page.waitForNavigation({ waitUntil: 'networkidle2' });
-      console.log("ログインが完了しました");
-    }
+    // ログイン後のページ遷移を待つ
+    await page.waitForNavigation({ waitUntil: 'networkidle2' });
+    console.log("ログインが完了しました")
 
     // my ROOMリンクをクリックしてマイページに移動
     const myRoomClicked = await page.evaluate(() => {
