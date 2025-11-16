@@ -1,26 +1,61 @@
+import dotenv from 'dotenv';
+import path from 'path';
 import express from 'express';
 import { Server } from 'socket.io';
 import http from 'http';
-import path from 'path';
 import fs from 'fs';
+
+// .envファイルを最初に読み込む（configManagerより前に実行）
+// プロジェクトルートの.envを明示的に指定
+// __dirnameがdistフォルダの場合も考慮して、親ディレクトリも探す
+let envPath = path.resolve(__dirname, '.env');
+if (!fs.existsSync(envPath)) {
+  // distフォルダから実行されている場合、親ディレクトリを探す
+  envPath = path.resolve(__dirname, '..', '.env');
+}
+console.log('Loading .env from:', envPath);
+const result = dotenv.config({ path: envPath });
+if (result.error) {
+  console.error('.env file load error:', result.error);
+} else {
+  console.log('.env file loaded successfully');
+  console.log('RAKUTEN_API_KEY:', process.env.RAKUTEN_API_KEY ? 'SET' : 'NOT SET');
+  console.log('USER_ID:', process.env.USER_ID ? 'SET' : 'NOT SET');
+  console.log('USER_PASSWORD:', process.env.USER_PASSWORD ? 'SET' : 'NOT SET');
+}
 import { configManager } from './src/config';
 import { spawn, ChildProcess } from 'child_process';
 import StopController from './src/StopController';
 import deleteRoomProducts from './src/deleteRoomProducts';
 
+// プロジェクトルートからのパスを解決するヘルパー関数
+// distフォルダから実行される場合も考慮
+function resolveProjectPath(...segments: string[]): string {
+  let resolvedPath = path.join(__dirname, ...segments);
+  if (!fs.existsSync(resolvedPath)) {
+    // distフォルダから実行されている場合、親ディレクトリから探す
+    resolvedPath = path.join(__dirname, '..', ...segments);
+  }
+  return resolvedPath;
+}
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
+// publicフォルダのパスを解決
+const publicPath = resolveProjectPath('public');
+console.log('Public folder path:', publicPath);
+
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(publicPath));
 
 let currentProcess: ChildProcess | null = null;
 let isRunning = false;
 
 // Static files
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  res.sendFile(path.join(publicPath, 'index.html'));
 });
 
 // API Routes
@@ -38,8 +73,8 @@ app.get('/api/config', (req, res) => {
 
 app.post('/api/config', (req, res) => {
   try {
-    const { rakuten, lmStudio, puppeteer } = req.body;
-    
+    const { rakuten, lmStudio, puppeteer, prompts } = req.body;
+
     if (rakuten) {
       // パスワードが***の場合は既存の値を保持
       if (rakuten.userPassword === '***') {
@@ -47,15 +82,19 @@ app.post('/api/config', (req, res) => {
       }
       configManager.updateRakutenConfig(rakuten);
     }
-    
+
     if (lmStudio) {
       configManager.updateLmStudioConfig(lmStudio);
     }
-    
+
     if (puppeteer) {
       configManager.updatePuppeteerConfig(puppeteer);
     }
-    
+
+    if (prompts) {
+      configManager.updatePromptsConfig(prompts);
+    }
+
     res.json({ success: true });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -70,7 +109,7 @@ app.get('/api/status', (req, res) => {
 // ジャンルリストAPIエンドポイント
 app.get('/api/genres', (req, res) => {
   try {
-    const genreFilePath = path.join(__dirname, 'genre.json');
+    const genreFilePath = resolveProjectPath('genre.json');
     console.log('Looking for genre file at:', genreFilePath);
     
     if (fs.existsSync(genreFilePath)) {
@@ -129,7 +168,7 @@ app.get('/api/genres', (req, res) => {
 // スケジュール設定API
 app.get('/api/schedule', (req, res) => {
   try {
-    const scheduleFilePath = path.join(__dirname, 'schedule-config.json');
+    const scheduleFilePath = resolveProjectPath('schedule-config.json');
     
     if (fs.existsSync(scheduleFilePath)) {
       const rawData = fs.readFileSync(scheduleFilePath, 'utf-8');
@@ -164,7 +203,7 @@ app.get('/api/schedule', (req, res) => {
 app.post('/api/schedule', (req, res) => {
   try {
     const scheduleConfig = req.body;
-    const scheduleFilePath = path.join(__dirname, 'schedule-config.json');
+    const scheduleFilePath = resolveProjectPath('schedule-config.json');
     
     // 設定をファイルに保存
     fs.writeFileSync(scheduleFilePath, JSON.stringify(scheduleConfig, null, 2), 'utf-8');
@@ -183,7 +222,7 @@ app.post('/api/schedule', (req, res) => {
 // getGenreIdsByTime.tsファイルを更新する関数
 function updateGenreIdsByTimeFile(schedule: any) {
   try {
-    const filePath = path.join(__dirname, 'src', 'getGenreIdsByTime.ts');
+    const filePath = resolveProjectPath('src', 'getGenreIdsByTime.ts');
     
     // スケジュール設定をTypeScriptファイル用のフォーマットに変換
     const genresMap: { [key: number]: string[] } = {};

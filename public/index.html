@@ -277,6 +277,7 @@
         <div class="tabs">
             <button class="tab active" onclick="switchTab('main')">メイン</button>
             <button class="tab" onclick="switchTab('schedule')">スケジュール設定</button>
+            <button class="tab" onclick="switchTab('prompts')">プロンプト設定</button>
         </div>
         
         <!-- メインタブ -->
@@ -400,13 +401,13 @@
         <div id="schedule-tab" class="tab-content">
             <h2>自動実行スケジュール設定</h2>
             <p>時間ごとにどのジャンルで投稿を行うかを設定できます。</p>
-            
+
             <div class="form-group">
                 <label>
                     <input type="checkbox" id="scheduleEnabled" onchange="toggleSchedule()"> スケジュール実行を有効にする
                 </label>
             </div>
-            
+
             <table class="schedule-table">
                 <thead>
                     <tr>
@@ -419,11 +420,34 @@
                     <!-- JavaScriptで動的に生成 -->
                 </tbody>
             </table>
-            
+
             <div class="schedule-actions">
                 <button class="button" onclick="saveScheduleConfig()">スケジュール設定を保存</button>
                 <button class="button" onclick="resetScheduleConfig()">デフォルトに戻す</button>
                 <button class="button" onclick="loadGenresForSchedule()">ジャンルリストを更新</button>
+            </div>
+        </div>
+
+        <!-- プロンプト設定タブ -->
+        <div id="prompts-tab" class="tab-content">
+            <h2>プロンプト設定</h2>
+            <p>LM Studioで商品説明を生成する際のプロンプトを設定できます。</p>
+
+            <div class="form-group">
+                <label for="roleContent">ロールプロンプト（システムの指示）</label>
+                <textarea id="roleContent" rows="8" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-family: 'Courier New', monospace; font-size: 13px;"></textarea>
+                <small style="display: block; margin-top: 5px; color: #666;">商品説明を生成する際の基本的な指示を設定します。</small>
+            </div>
+
+            <div class="form-group">
+                <label for="assistantContent">アシスタントコンテンツ（良い例）</label>
+                <textarea id="assistantContent" rows="15" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-family: 'Courier New', monospace; font-size: 13px;"></textarea>
+                <small style="display: block; margin-top: 5px; color: #666;">AIに学習させる良い例となる商品説明を設定します。</small>
+            </div>
+
+            <div style="display: flex; gap: 10px; margin-top: 20px;">
+                <button class="button" onclick="savePromptsConfig()">プロンプト設定を保存</button>
+                <button class="button" onclick="resetPromptsConfig()">デフォルトに戻す</button>
             </div>
         </div>
     </div>
@@ -529,13 +553,19 @@
             try {
                 const response = await fetch('/api/config');
                 const config = await response.json();
-                
+
                 document.getElementById('apiKey').value = config.rakuten.apiKey || '';
                 document.getElementById('userId').value = config.rakuten.userId || '';
                 document.getElementById('userPassword').value = config.rakuten.userPassword || '';
                 document.getElementById('lmStudioUrl').value = config.lmStudio.url || 'http://127.0.0.1:1234';
                 document.getElementById('lmStudioModel').value = config.lmStudio.model || 'openai/gpt-oss-20b';
                 document.getElementById('headlessMode').checked = config.puppeteer?.headless !== false;
+
+                // プロンプト設定を読み込み
+                if (config.prompts) {
+                    document.getElementById('roleContent').value = config.prompts.roleContent || '';
+                    document.getElementById('assistantContent').value = config.prompts.assistantContent || '';
+                }
             } catch (error) {
                 console.error('設定の読み込みに失敗しました:', error);
                 addLog('error', '設定の読み込みに失敗しました');
@@ -1017,6 +1047,57 @@
                 deleteProgressText.textContent = `${data.deleted} / ${data.total}`;
             }
         });
+
+        // プロンプト設定の保存
+        async function savePromptsConfig() {
+            const config = {
+                prompts: {
+                    roleContent: document.getElementById('roleContent').value,
+                    assistantContent: document.getElementById('assistantContent').value
+                }
+            };
+
+            try {
+                const response = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(config)
+                });
+
+                if (response.ok) {
+                    addLog('info', 'プロンプト設定を保存しました');
+                } else {
+                    addLog('error', 'プロンプト設定の保存に失敗しました');
+                }
+            } catch (error) {
+                addLog('error', 'プロンプト設定の保存中にエラーが発生しました');
+            }
+        }
+
+        // プロンプト設定のリセット
+        function resetPromptsConfig() {
+            const defaultRoleContent = `楽天ROOMに投稿する文章を商品を購入したくなるように魅力的にフレンドリーに短く書いてください。
+- 【と】は文字化けするので絶対に使わないでください。
+- 絵文字を使ってください。
+- 文章の最後に関連するハッシュタグをつけてください
+- 250文字以内でお願いします。
+- 投稿する文章以外のことは一切書かないでください。
+- 日本語で書いてください。`;
+
+            const defaultAssistantContent = `🦄✨ ユニコーンが誘う魔法のユートピアへようこそ ✨🦄
+
+🌸💖 ジルスチュアートの限定ホリデーコレクションで、幻想的な雲の上の世界へ一足先にトリップしましょう。ユニコーンユートピアコレクションは、ユートピアに咲く花々の香りとスウィートユートピアガーデンの香りが詰まった、夢見心地のセットです。💖🌸
+
+🌈 自分へのご褒美にも、大切な人への特別なギフトにもぴったり。煌びやかなアイシャドウ、ほんのり色づくチーク、唇を彩るルージュ、指先まで美しくするネイルオイル、そして雲形のキュートなポーチまで、このセット一つでメイクの幅が広がります。🌈
+
+🎁 LINEを新規追加で250円OFFクーポンプレゼント中！今すぐお友だちになって、お得に夢のようなホリデーコレクションを手に入れてくださいね。🎁
+
+#JILLSTUART #ユニコーンユートピア #ホリデーコレクション #限定セット #メイクアップ #ギフトセット #特別なプレゼント #スウィートユートピア #メイクの魔法 #LINEキャンペーン #ビューティー体験`;
+
+            document.getElementById('roleContent').value = defaultRoleContent;
+            document.getElementById('assistantContent').value = defaultAssistantContent;
+            addLog('info', 'プロンプト設定をデフォルトに戻しました');
+        }
     </script>
 </body>
 </html>
