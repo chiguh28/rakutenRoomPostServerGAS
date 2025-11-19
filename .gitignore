@@ -3,10 +3,12 @@
 .env
 memo.txt
 .idea
-/docs
 /.claude
 /LP
 config.json
 /dist
 /manual
 dist.zip
+logs/
+*.log
+service-account-key.json
