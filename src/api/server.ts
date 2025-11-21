@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import healthRoutes from './routes/health';
 import productsRoutes from './routes/products';
 import spreadsheetRoutes from './routes/spreadsheet';
+import gasRoutes from './routes/gas';
 import jobQueueService from '../services/jobQueueService';
 
 /**
@@ -42,6 +43,7 @@ function createApp(): Express {
   // APIルート
   app.use('/api/products', productsRoutes);
   app.use('/api/spreadsheet', spreadsheetRoutes);
+  app.use('/api/gas', gasRoutes);
 
   // 404ハンドラー
   app.use(notFoundHandler);
